@@ -23,8 +23,8 @@ router.post("/signup", async (req: Request, res: Response) => {
   const hashed = await bcrypt.hash(password, 10);
   const user = await User.create({ _id: randomUUID(), email, name, password: hashed });
 
-  const token = signToken({ id: user._id, email: user.email, name: user.name });
-  res.status(201).json({ token, user: { id: user._id, email: user.email, name: user.name, created_at: (user as any).created_at } });
+  const token = signToken({ id: user._id, email: user.email, name: user.name, role: (user as any).role ?? "user" });
+  res.status(201).json({ token, user: { id: user._id, email: user.email, name: user.name, role: (user as any).role ?? "user", created_at: (user as any).created_at } });
 });
 
 // POST /api/auth/signin
@@ -39,15 +39,15 @@ router.post("/signin", async (req: Request, res: Response) => {
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(401).json({ error: "Invalid email or password." });
 
-  const token = signToken({ id: user._id, email: user.email, name: user.name });
-  res.json({ token, user: { id: user._id, email: user.email, name: user.name, created_at: (user as any).created_at } });
+  const token = signToken({ id: user._id, email: user.email, name: user.name, role: (user as any).role ?? "user" });
+  res.json({ token, user: { id: user._id, email: user.email, name: user.name, role: (user as any).role ?? "user", created_at: (user as any).created_at } });
 });
 
 // GET /api/auth/me
 router.get("/me", requireAuth, async (req: AuthRequest, res: Response) => {
   const user = await User.findById(req.user!.id).select("-password");
   if (!user) return res.status(404).json({ error: "User not found" });
-  res.json({ id: user._id, email: user.email, name: user.name, created_at: (user as any).created_at });
+  res.json({ id: user._id, email: user.email, name: user.name, role: (user as any).role ?? "user", created_at: (user as any).created_at });
 });
 
 // POST /api/auth/reset-password  (simulated — just checks email exists)
@@ -66,6 +66,16 @@ router.post("/update-password", requireAuth, async (req: AuthRequest, res: Respo
   const hashed = await bcrypt.hash(password, 10);
   await User.findByIdAndUpdate(req.user!.id, { password: hashed });
   res.json({ message: "Password updated." });
+});
+
+// PATCH /api/auth/role/:userId  (admin only)
+router.patch("/role/:userId", requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
+  const { role } = req.body;
+  if (!role || !["user", "admin"].includes(role))
+    return res.status(400).json({ error: "role must be 'user' or 'admin'" });
+  const user = await User.findByIdAndUpdate(req.params.userId, { role }, { new: true }).select("-password");
+  if (!user) return res.status(404).json({ error: "User not found" });
+  res.json({ id: user._id, email: user.email, name: user.name, role: (user as any).role });
 });
 
 export default router;

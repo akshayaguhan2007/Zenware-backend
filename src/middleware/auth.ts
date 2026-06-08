@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
 export interface AuthRequest extends Request {
-  user?: { id: string; email: string; name: string };
+  user?: { id: string; email: string; name: string; role?: string };
 }
 
 export function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
@@ -18,8 +18,9 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
 
 export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction) {
   const adminEmails = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim());
-  if (!req.user || !adminEmails.includes(req.user.email)) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
+  if (!req.user) return res.status(403).json({ error: "Forbidden" });
+  const isAdminRole = req.user.role === "admin";
+  const isAdminEmail = adminEmails.includes(req.user.email);
+  if (!isAdminRole && !isAdminEmail) return res.status(403).json({ error: "Forbidden" });
   next();
 }
